@@ -1,14 +1,9 @@
-"""Drawing helpers for the Paint app (TSIS2): shapes, brush sizes, flood fill, text box.
-
-Everything here uses only pygame's built-in drawing / Surface functions.
-"""
-import math
 
 import pygame
+import math
 
-# ----------------------------------------------------------------------------
-# Tool names
-# ----------------------------------------------------------------------------
+
+# Названия инструментов
 PENCIL = "pencil"
 LINE = "line"
 RECT = "rect"
@@ -22,162 +17,436 @@ FILL = "fill"
 TEXT = "text"
 PICKER = "picker"
 
-# tools that are drawn by dragging from a start point to an end point
-SHAPE_TOOLS = (LINE, RECT, SQUARE, CIRCLE, RIGHT_TRI, EQUI_TRI, RHOMBUS)
 
-# ----------------------------------------------------------------------------
-# Brush sizes (keys 1 / 2 / 3 or the S / M / L buttons)
-# ----------------------------------------------------------------------------
-BRUSH_SIZES = {1: 2, 2: 5, 3: 10}         # small, medium, large (pixels)
-ERASER_FACTOR = 3                         # eraser is 3x wider than the brush
-TEXT_SIZES = {1: 20, 2: 32, 3: 48}        # font size follows the brush level
-
-
-# ----------------------------------------------------------------------------
-# Basic strokes
-# ----------------------------------------------------------------------------
-def draw_dot(surface, color, pos, width):
-    """A single round dot (used when the mouse is clicked without moving)."""
-    pygame.draw.circle(surface, color, (int(pos[0]), int(pos[1])), max(1, width // 2))
+# Фигуры, которые можно рисовать мышью
+SHAPE_TOOLS = (
+    LINE,
+    RECT,
+    SQUARE,
+    CIRCLE,
+    RIGHT_TRI,
+    EQUI_TRI,
+    RHOMBUS
+)
 
 
+# Размеры кисти
+BRUSH_SIZES = {
+    1: 2,
+    2: 5,
+    3: 10,
+    4: 20
+}
+
+# Размер ластика больше кисти в 3 раза
+ERASER_FACTOR = 3
+
+# Размеры текста
+TEXT_SIZES = {
+    1: 20,
+    2: 32,
+    3: 48
+}
+
+
+# --------------------------------
+# DRAWING DOT
+# --------------------------------
+
+# Рисуем одну точку
+def draw_dot(surface, color, position, width):
+
+    x = int(position[0])
+    y = int(position[1])
+
+    radius = max(1, width // 2)
+
+    pygame.draw.circle(
+        surface,
+        color,
+        (x, y),
+        radius
+    )
+
+
+# --------------------------------
+# DRAWING LINE
+# --------------------------------
+
+# Рисуем линию
 def draw_line(surface, color, start, end, width):
-    """Thick line with round ends, so consecutive segments join smoothly."""
-    a = (int(start[0]), int(start[1]))
-    b = (int(end[0]), int(end[1]))
-    pygame.draw.line(surface, color, a, b, width)
+
+    start_x = int(start[0])
+    start_y = int(start[1])
+
+    end_x = int(end[0])
+    end_y = int(end[1])
+
+    start_point = (start_x, start_y)
+    end_point = (end_x, end_y)
+
+    pygame.draw.line(
+        surface,
+        color,
+        start_point,
+        end_point,
+        width
+    )
+
+    # Добавляем круглые концы линии
     if width > 1:
-        r = max(1, width // 2)
-        pygame.draw.circle(surface, color, a, r)
-        pygame.draw.circle(surface, color, b, r)
+
+        radius = max(1, width // 2)
+
+        pygame.draw.circle(surface, color, start_point, radius)
+        pygame.draw.circle(surface, color, end_point, radius)
 
 
+# --------------------------------
+# DRAWING POLYGON
+# --------------------------------
+
+# Рисуем контур фигуры
 def draw_polygon_outline(surface, color, points, width):
-    """Closed outline with the given thickness (round joints at every corner)."""
-    pts = [(int(x), int(y)) for x, y in points]
-    pygame.draw.lines(surface, color, True, pts, width)
+
+    new_points = []
+
+    for point in points:
+
+        x = int(point[0])
+        y = int(point[1])
+
+        new_points.append((x, y))
+
+    # True означает, что последняя точка соединяется с первой
+    pygame.draw.lines(
+        surface,
+        color,
+        True,
+        new_points,
+        width
+    )
+
+    # Делаем углы округлыми
     if width > 1:
-        r = max(1, width // 2)
-        for p in pts:
-            pygame.draw.circle(surface, color, p, r)
+
+        radius = max(1, width // 2)
+
+        for point in new_points:
+
+            pygame.draw.circle(
+                surface,
+                color,
+                point,
+                radius
+            )
 
 
-# ----------------------------------------------------------------------------
-# Shape geometry (start = where the mouse went down, end = current position)
-# ----------------------------------------------------------------------------
+# --------------------------------
+# CALCULATING SHAPE POINTS
+# --------------------------------
+
+# Рассчитываем координаты углов фигур
 def shape_points(tool, start, end):
-    """Corner points of a polygon tool. Returns [] if the shape would be empty."""
-    x0, y0 = start
-    x1, y1 = end
-    dx, dy = x1 - x0, y1 - y0
 
+    x1 = start[0]
+    y1 = start[1]
+
+    x2 = end[0]
+    y2 = end[1]
+
+    difference_x = x2 - x1
+    difference_y = y2 - y1
+
+    # ПРЯМОУГОЛЬНИК
     if tool == RECT:
-        if dx == 0 or dy == 0:
-            return []
-        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
-    if tool == SQUARE:
-        side = max(abs(dx), abs(dy))
+        if difference_x == 0 or difference_y == 0:
+            return []
+
+        return [
+            (x1, y1),
+            (x2, y1),
+            (x2, y2),
+            (x1, y2)
+        ]
+
+    # КВАДРАТ
+    elif tool == SQUARE:
+
+        side = max(
+            abs(difference_x),
+            abs(difference_y)
+        )
+
         if side == 0:
             return []
-        sx = 1 if dx >= 0 else -1
-        sy = 1 if dy >= 0 else -1
-        xe, ye = x0 + sx * side, y0 + sy * side
-        return [(x0, y0), (xe, y0), (xe, ye), (x0, ye)]
 
-    if tool == RIGHT_TRI:
-        # right angle in the corner below the start point
-        if dx == 0 or dy == 0:
+        if difference_x >= 0:
+            direction_x = 1
+        else:
+            direction_x = -1
+
+        if difference_y >= 0:
+            direction_y = 1
+        else:
+            direction_y = -1
+
+        end_x = x1 + direction_x * side
+        end_y = y1 + direction_y * side
+
+        return [
+            (x1, y1),
+            (end_x, y1),
+            (end_x, end_y),
+            (x1, end_y)
+        ]
+
+    # ПРЯМОУГОЛЬНЫЙ ТРЕУГОЛЬНИК
+    elif tool == RIGHT_TRI:
+
+        if difference_x == 0 or difference_y == 0:
             return []
-        return [(x0, y0), (x0, y1), (x1, y1)]
 
-    if tool == EQUI_TRI:
-        side = abs(dx)
+        return [
+            (x1, y1),
+            (x1, y2),
+            (x2, y2)
+        ]
+
+    # РАВНОСТОРОННИЙ ТРЕУГОЛЬНИК
+    elif tool == EQUI_TRI:
+
+        side = abs(difference_x)
+
         if side == 0:
             return []
-        h = side * math.sqrt(3) / 2.0
-        s = 1 if dy >= 0 else -1                 # drag down -> base below the apex
-        return [((x0 + x1) / 2.0, y0), (x1, y0 + s * h), (x0, y0 + s * h)]
 
-    if tool == RHOMBUS:
-        if dx == 0 or dy == 0:
+        height = side * math.sqrt(3) / 2
+
+        if difference_y >= 0:
+            direction = 1
+        else:
+            direction = -1
+
+        return [
+            ((x1 + x2) / 2, y1),
+            (x2, y1 + direction * height),
+            (x1, y1 + direction * height)
+        ]
+
+    # РОМБ
+    elif tool == RHOMBUS:
+
+        if difference_x == 0 or difference_y == 0:
             return []
-        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-        return [(cx, min(y0, y1)), (max(x0, x1), cy), (cx, max(y0, y1)), (min(x0, x1), cy)]
+
+        center_x = (x1 + x2) / 2
+        center_y = (y1 + y2) / 2
+
+        return [
+            (center_x, min(y1, y2)),
+            (max(x1, x2), center_y),
+            (center_x, max(y1, y2)),
+            (min(x1, x2), center_y)
+        ]
 
     return []
 
 
+# --------------------------------
+# DRAWING SHAPES
+# --------------------------------
+
+# Выбираем и рисуем нужную фигуру
 def draw_shape(surface, tool, color, start, end, width):
-    """Draw LINE / RECT / SQUARE / CIRCLE / RIGHT_TRI / EQUI_TRI / RHOMBUS.
-    `width` is the active brush size and applies to every shape."""
+
+    # ЛИНИЯ
     if tool == LINE:
-        draw_line(surface, color, start, end, width)
+
+        draw_line(
+            surface,
+            color,
+            start,
+            end,
+            width
+        )
+
+    # КРУГ
     elif tool == CIRCLE:
-        radius = int(math.hypot(end[0] - start[0], end[1] - start[1]))
+
+        difference_x = end[0] - start[0]
+        difference_y = end[1] - start[1]
+
+        radius = int(
+            math.sqrt(
+                difference_x ** 2 + difference_y ** 2
+            )
+        )
+
         if radius >= 1:
-            center = (int(start[0]), int(start[1]))
-            pygame.draw.circle(surface, color, center, radius, min(width, radius))
+
+            center = (
+                int(start[0]),
+                int(start[1])
+            )
+
+            pygame.draw.circle(
+                surface,
+                color,
+                center,
+                radius,
+                min(width, radius)
+            )
+
+    # ОСТАЛЬНЫЕ ФИГУРЫ
     else:
-        pts = shape_points(tool, start, end)
-        if pts:
-            draw_polygon_outline(surface, color, pts, width)
+
+        points = shape_points(tool, start, end)
+
+        if len(points) > 0:
+
+            draw_polygon_outline(
+                surface,
+                color,
+                points,
+                width
+            )
 
 
-# ----------------------------------------------------------------------------
-# Flood fill (scan-line, uses Surface.get_at / Surface.set_at only)
-# ----------------------------------------------------------------------------
-def _rgb(surface, x, y):
-    return tuple(surface.get_at((x, y)))[:3]
+# --------------------------------
+# GET PIXEL COLOR
+# --------------------------------
+
+# Получаем цвет пикселя
+def get_pixel_color(surface, x, y):
+
+    pixel = surface.get_at((x, y))
+
+    return (pixel[0], pixel[1], pixel[2])
 
 
-def flood_fill(surface, pos, new_color):
-    """Fill the region containing `pos` with `new_color`.
+# --------------------------------
+# FLOOD FILL
+# --------------------------------
 
-    The fill spreads over pixels whose colour is exactly the colour that was
-    clicked and stops at any pixel of a different colour.
-    """
-    w, h = surface.get_size()
-    x, y = int(pos[0]), int(pos[1])
-    if not (0 <= x < w and 0 <= y < h):
+# Закрашиваем область выбранным цветом
+def flood_fill(surface, position, new_color):
+
+    # Получаем размер холста
+    canvas_width = surface.get_width()
+    canvas_height = surface.get_height()
+
+    x = int(position[0])
+    y = int(position[1])
+
+    # Проверяем, находится ли точка внутри холста
+    if x < 0 or x >= canvas_width:
         return
-    new = tuple(new_color)[:3]
-    target = _rgb(surface, x, y)
-    if target == new:
-        return                                   # nothing to do (and avoids looping forever)
 
-    stack = [(x, y)]
-    while stack:
-        x, y = stack.pop()
-        if _rgb(surface, x, y) != target:        # already filled via another span
+    if y < 0 or y >= canvas_height:
+        return
+
+    # Получаем старый цвет и новый цвет
+    old_color = get_pixel_color(surface, x, y)
+
+    new_color = tuple(new_color)[:3]
+
+    # Если цвета одинаковые, заливка не нужна
+    if old_color == new_color:
+        return
+
+    # Список точек, которые нужно проверить
+    points_to_check = [(x, y)]
+
+    while len(points_to_check) > 0:
+
+        # Берём последнюю точку из списка
+        current_point = points_to_check.pop()
+
+        x = current_point[0]
+        y = current_point[1]
+
+        # Если цвет уже изменился, пропускаем точку
+        if get_pixel_color(surface, x, y) != old_color:
             continue
+
+        # Ищем левую границу области
         left = x
-        while left > 0 and _rgb(surface, left - 1, y) == target:
+
+        while left > 0:
+
+            color = get_pixel_color(surface, left - 1, y)
+
+            if color != old_color:
+                break
+
             left -= 1
+
+        # Ищем правую границу области
         right = x
-        while right < w - 1 and _rgb(surface, right + 1, y) == target:
+
+        while right < canvas_width - 1:
+
+            color = get_pixel_color(surface, right + 1, y)
+
+            if color != old_color:
+                break
+
             right += 1
-        for xi in range(left, right + 1):
-            surface.set_at((xi, y), new)
-        # queue one seed per run of target-coloured pixels in the rows above and below
-        for ny in (y - 1, y + 1):
-            if 0 <= ny < h:
-                in_run = False
-                for xi in range(left, right + 1):
-                    if _rgb(surface, xi, ny) == target:
-                        if not in_run:
-                            stack.append((xi, ny))
-                            in_run = True
-                    else:
-                        in_run = False
+
+        # Закрашиваем все пиксели между границами
+        for pixel_x in range(left, right + 1):
+
+            surface.set_at(
+                (pixel_x, y),
+                new_color
+            )
+
+        # Проверяем строку сверху и снизу
+        for next_y in (y - 1, y + 1):
+
+            if next_y < 0 or next_y >= canvas_height:
+                continue
+
+            # Ищем все отдельные участки старого цвета
+            in_area = False
+
+            for pixel_x in range(left, right + 1):
+
+                color = get_pixel_color(
+                    surface,
+                    pixel_x,
+                    next_y
+                )
+
+                if color == old_color:
+
+                    if not in_area:
+
+                        points_to_check.append(
+                            (pixel_x, next_y)
+                        )
+
+                        in_area = True
+
+                else:
+                    in_area = False
 
 
-# ----------------------------------------------------------------------------
-# Text tool state
-# ----------------------------------------------------------------------------
+# --------------------------------
+# TEXT BOX
+# --------------------------------
+
+# Хранит текст и его положение на холсте
 class TextBox:
-    """Text being typed. `pos` is the top-left corner on the canvas."""
 
-    def __init__(self, pos):
-        self.pos = (int(pos[0]), int(pos[1]))
+    def __init__(self, position):
+
+        self.pos = (
+            int(position[0]),
+            int(position[1])
+        )
+
+        # Сначала текст пустой
         self.content = ""

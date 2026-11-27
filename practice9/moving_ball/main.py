@@ -28,23 +28,31 @@ while running:
     screen.fill((255, 255, 255))
 
     for event in pygame.event.get():
-
+        
         if event.type == pygame.QUIT:
             running = False
 
+
         if event.type == pygame.KEYDOWN:
 
+            if event.key == pygame.K_LSHIFT:
+                ball.speed =40
             if event.key == pygame.K_UP:
-                ball.move("up", screen_width, screen_height)
+                    ball.move("up", screen_width, screen_height)
 
             elif event.key == pygame.K_DOWN:
-                ball.move("down", screen_width, screen_height)
+             ball.move("down", screen_width, screen_height)
 
             elif event.key == pygame.K_LEFT:
                 ball.move("left", screen_width, screen_height)
 
             elif event.key == pygame.K_RIGHT:
                 ball.move("right", screen_width, screen_height)
+                
+
+            
+
+            
 
     # Draw ball
     ball.draw(screen)
